@@ -336,15 +336,24 @@ const PRICE_LABEL = /(price|prix|asking|ask|sale|now|listed|cost|pay|buy)/i;
 // price earlier in the sentence ("Was $34,995 / Now $31,995") must not hide
 // the real ask.
 const PRICE_CONTEXT = /\b(save[sd]?|was|struck|msrp|rebate|discount|regular|down|deposit|monthly|weekly|bi-?weekly|finance|financing|lease|freight|tax|fees?)\b/i;
-const PRICE_CONTEXT_AFTER = /(per\s+(month|week)|monthly|weekly|bi-?weekly|\/\s*(mo|month|wk|week)|down|deposit|save|rebate|tax|fees?)/i;
+const PRICE_CONTEXT_AFTER = /(per\s+(month|week)|monthly|weekly|bi-?weekly|\/\s*(mo|month|wk|week)|down|deposit|save|rebate)/i;
+// "$899 admin fee" is a fee, but "$31,995 + tax" and "$31,995. No fees" are
+// asking prices: a connector before the word means it describes something else.
+const FEE_AFTER = /^(?:(?!\b(?:plus|no)\b)[^+|.,;(])*?\b(?:tax|fees?)/i;
+
+// The clause right before an amount, so "$899 fee, price $31,995" is not
+// rejected for the fee that came first.
+function priceContext(html: string, index: number) {
+  return html.slice(Math.max(0, index - 14), index).split(/[,;|]/).at(-1) ?? "";
+}
 
 function textPrice(html: string, requireLabel = false) {
   for (const match of html.matchAll(/\$\s?(\d+(?:[,\s]\d{3})*(?:[.,]\d{1,2})?)/g)) {
     if (match.index === undefined) continue;
     const before = html.slice(Math.max(0, match.index - 30), match.index);
-    const adjacent = html.slice(Math.max(0, match.index - 14), match.index);
+    const adjacent = priceContext(html, match.index);
     const after = html.slice(match.index + match[0].length, match.index + match[0].length + 16);
-    if (PRICE_CONTEXT.test(adjacent) || PRICE_CONTEXT_AFTER.test(after)) continue;
+    if (PRICE_CONTEXT.test(adjacent) || PRICE_CONTEXT_AFTER.test(after) || FEE_AFTER.test(after)) continue;
     if (requireLabel && !PRICE_LABEL.test(before)) continue;
     const price = numberInRange(match[1], 500, 2_000_000);
     if (price) return price;
@@ -353,7 +362,7 @@ function textPrice(html: string, requireLabel = false) {
   for (const match of html.matchAll(/(\d+(?:[,\s]\d{3})*(?:[.,]\d{1,2})?)\s*\$/g)) {
     if (match.index === undefined) continue;
     const before = html.slice(Math.max(0, match.index - 30), match.index);
-    const adjacent = html.slice(Math.max(0, match.index - 14), match.index);
+    const adjacent = priceContext(html, match.index);
     if (PRICE_CONTEXT.test(adjacent)) continue;
     if (requireLabel && !PRICE_LABEL.test(before)) continue;
     const price = numberInRange(match[1], 500, 2_000_000);

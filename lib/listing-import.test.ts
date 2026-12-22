@@ -161,6 +161,25 @@ describe("parseListingHtml", () => {
     expect(fields.askingPrice).toBe("31995");
   });
 
+  it.each([
+    "Price: $31,995 + tax",
+    "Asking $31,995 +tax & lic",
+    "Price $31,995 plus taxes and fees",
+    "Price $31,995 | Tax included",
+    "Now $31,995. No fees",
+    "$1,200 down, price $31,995",
+    "$899 fee, price $31,995",
+  ])("keeps the asking price when a tax, fee or deposit is mentioned beside it: %s", (text) => {
+    expect(parseListingHtml(`<html><body><p>${text}</p></body></html>`).fields.askingPrice).toBe("31995");
+  });
+
+  it.each(["Price $899 fee", "Price $899 admin fee", "Price $1,450 tax", "Now $650 + tax monthly", "Price $1,200 down"])(
+    "does not take a fee, tax or payment as the asking price: %s",
+    (text) => {
+      expect(parseListingHtml(`<html><body><p>${text}</p></body></html>`).fields.askingPrice).toBeUndefined();
+    },
+  );
+
   it("reads a French labelled price", () => {
     expect(parseListingHtml("<html><body><p>Prix : 31 995 $</p></body></html>").fields.askingPrice).toBe("31995");
   });
